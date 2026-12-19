@@ -1,0 +1,100 @@
+<!doctype html>
+<style>
+  body {
+    margin: 0;
+    background: #dde4ef;
+    font: 14px system-ui;
+  }
+  main {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  iframe {
+    background: white;
+    flex-shrink: 0;
+    border: 0;
+  }
+</style>
+<div id="status">Checking layouts</div>
+<main></main>
+<script type="module">
+  import { products, categories, slug } from './src/catalog';
+
+  const q = new URLSearchParams(location.search),
+    widths = (q.get('w') || '320,360,390,414,430,600,768,1024,1440,1920').split(',').map(Number),
+    stats = document.querySelector('#status');
+  const routes = [
+    '',
+    'score',
+    'explore',
+    'insurance',
+    'products/cards',
+    'products/personal',
+    'products/housing',
+    'products/term',
+    'details/cards-3',
+    'details/housing-1',
+    'details/health-2',
+    'calculators',
+    'contact',
+    'dashboard',
+    'compare',
+    'blog',
+    'faq',
+  ];
+  const pages = q.has('details')
+    ? products.map((p) => 'details/' + p.id)
+    : q.has('all')
+      ? routes
+      : [q.get('path') || ''];
+  let issues = new Set(),
+    done = 0;
+  async function run(w) {
+    const f = document.createElement('iframe');
+    f.width = w;
+    f.height = q.get('h') || 850;
+    const init = new Promise((r) => (f.onload = r));
+    f.src = (q.has('offline') ? '/offline.html' : '/') + '#/' + pages[0];
+    document.querySelector('main').append(f);
+    await init;
+    let d = f.contentDocument;
+    await d.fonts.ready;
+    await new Promise((r) => setTimeout(r, 500));
+    for (const page of pages) {
+      f.contentWindow.location.hash = '/' + page;
+      await new Promise((r) => setTimeout(r, 175));
+      if (!d.querySelector('h1') || d.documentElement.scrollWidth > w)
+        issues.add(
+          w +
+            ': ' +
+            page +
+            ' width ' +
+            d.documentElement.scrollWidth +
+            ' ' +
+            d.querySelector('h1')?.innerText,
+        );
+      if (d.querySelector('.navActions')?.clientHeight > d.querySelector('.nav')?.clientHeight)
+        issues.add(w + ' nav wrapped');
+      for (const e of d.querySelectorAll(
+        'header,.offer,.box,.field,.nav,.heroIn .bannerText,.choice,.provider,.metrics,.grid3,.filters,.insItem,.calculator,.range,.btn,.menu,.stack,.tray,.bureaus,.compareAction,.callout,.profileRow,.navActions,.row,.insGrid,.actions,.banks,.heading,.benefit,.foot,.dialog,.hint',
+      ))
+        if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth)
+          issues.add(
+            w + ' ' + page + ' ' + e.className + ' width ' + e.clientWidth + ' need ' + e.scrollWidth,
+          );
+      for (const im of d.images)
+        if (im.complete && !im.naturalWidth) issues.add('Missing image ' + im.alt + im.src.slice(0, 60));
+      done++;
+      stats.innerText =
+        done +
+        '/' +
+        pages.length * widths.length +
+        ' layouts, ' +
+        issues.size +
+        ' findings. ' +
+        [...issues].slice(0, 20).join(' | ');
+    }
+  }
+  await Promise.all(widths.map(run));
+</script>
